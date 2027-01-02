@@ -1,0 +1,56 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile Python scripts
+        run: python -m py_compile scripts/build.py scripts/logo.py
+      - name: Validate committed SVG assets
+        run: |
+          python - <<'PY'
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          svgs = sorted(Path("phone-harness").glob("*.svg"))
+          assert svgs, "no SVG assets found under phone-harness/"
+          for path in svgs:
+              root = ET.parse(path).getroot()
+              assert root.tag.endswith("svg"), f"{path}: root tag is {root.tag!r}"
+          print(f"Validated {len(svgs)} SVG assets.")
+          PY
+      - name: Offline smoke test of scripts/build.py
+        run: |
+          python - <<'PY'
+          import importlib.util
+          import xml.etree.ElementTree as ET
+
+          spec = importlib.util.spec_from_file_location("build", "scripts/build.py")
+          mod = importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(mod)
+
+          samples = [
+              mod.tagline(8500, 42000, mod.INK, mod.MUTED),
+              mod.tagline(8500, 42000, mod.INK_DARK, mod.MUTED_DARK),
+              mod.button("Cloud", mod.CLOUD, mod.INK, mod.PAPER, mod.INK, 104),
+              mod.button("Docs", mod.BOOK, "none", mod.INK, mod.LINE, 98),
+              mod.callout(mod.MUTED),
+              *(mod.social(name, mod.MUTED) for name in mod.ICONS),
+          ]
+          for body in samples:
+              root = ET.fromstring(body)
+              assert root.tag.endswith("svg"), root.tag
+          print(f"Smoke-tested {len(samples)} generated SVG templates.")
+          PY
