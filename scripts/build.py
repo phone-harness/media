@@ -2,10 +2,12 @@
 GitHub stars and PyPI downloads), the Cloud and Docs buttons, and the social
 icons from phone-harness.com. Light and dark variants of each. Stdlib only;
 the scheduled workflow runs it daily and commits what changed."""
-import json, os, urllib.request
+import json, os, re, sys, urllib.error, urllib.request
 from pathlib import Path
 
 OUT = Path(__file__).resolve().parent.parent / "phone-harness"
+REPO_API_URL = "https://api.github.com/repos/phone-harness/phone-harness"
+PEPY_API_URL = "https://pepy.tech/api/v2/projects/phone-harness"
 RED, INK, INK_DARK, MUTED, MUTED_DARK = "#ff4438", "#20231e", "#ecede6", "#64695f", "#a3a69c"
 FONT = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif"
 
@@ -18,9 +20,34 @@ def get(url):
     with urllib.request.urlopen(req, timeout=30) as r:
         return json.load(r)
 
+def _cached_stats(svg_path=None):
+    """Read previously rendered star/download counts from tagline.svg as a fallback."""
+    path = svg_path or (OUT / "tagline.svg")
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError:
+        return None, None
+    m = re.search(r"([\d,]+)\+?\s+stars on GitHub,\s+([\d,]+)\+?\s+downloads on PyPI", text)
+    if not m:
+        return None, None
+    return int(m.group(1).replace(",", "")), int(m.group(2).replace(",", ""))
+
 def stats():
-    stars = get("https://api.github.com/repos/ShawnPana/phone-harness")["stargazers_count"]
-    downloads = get("https://pepy.tech/api/v2/projects/phone-harness")["total_downloads"]
+    fallback_stars, fallback_downloads = _cached_stats()
+    try:
+        stars = int(get(REPO_API_URL)["stargazers_count"])
+    except (urllib.error.URLError, TimeoutError, ValueError, KeyError, TypeError, OSError) as exc:
+        if fallback_stars is None:
+            raise
+        print(f"Warning: failed to fetch GitHub stars ({exc}); keeping {fallback_stars:,}", file=sys.stderr)
+        stars = fallback_stars
+    try:
+        downloads = int(get(PEPY_API_URL)["total_downloads"])
+    except (urllib.error.URLError, TimeoutError, ValueError, KeyError, TypeError, OSError) as exc:
+        if fallback_downloads is None:
+            raise
+        print(f"Warning: failed to fetch PyPI downloads ({exc}); keeping {fallback_downloads:,}", file=sys.stderr)
+        downloads = fallback_downloads
     return stars, downloads
 
 def tagline(stars, downloads, ink, muted):
