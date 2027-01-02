@@ -1,11 +1,32 @@
 """Animated SVG of the Phone Harness logo (logo-animated*.svg), from the launch video's
 render script (launch-yc/source/render.py): same grid, timing and curves.
 Needs fonttools and Arial Bold (macOS ships it). Run via scripts/render.sh."""
-import math, sys
+import math, os, sys
 from pathlib import Path
 from fontTools.ttLib import TTFont
 from fontTools.pens.svgPathPen import SVGPathPen
 from fontTools.pens.transformPen import TransformPen
+
+FONT_CANDIDATES = (
+    "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
+    r"C:\Windows\Fonts\arialbd.ttf",
+    "/usr/share/fonts/truetype/msttcorefonts/Arial_Bold.ttf",
+    "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+)
+
+
+def _find_font():
+    env_font = os.environ.get("PHONE_HARNESS_FONT")
+    if env_font:
+        if Path(env_font).is_file():
+            return env_font
+        raise FileNotFoundError(f"PHONE_HARNESS_FONT not found: {env_font}")
+    for candidate in FONT_CANDIDATES:
+        if Path(candidate).is_file():
+            return candidate
+    raise FileNotFoundError(
+        "Arial Bold font not found. Set PHONE_HARNESS_FONT=/path/to/font.ttf to override."
+    )
 
 OUT = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parent.parent / "phone-harness"
 GRID = [".###........###.", "###.#......#.###", "###.#......#.###", "#....######....#", "#..............#",
@@ -35,7 +56,7 @@ def cells(rows):
     return "".join(out)
 
 def wordmark():
-    f = TTFont("/System/Library/Fonts/Supplemental/Arial Bold.ttf")
+    f = TTFont(_find_font())
     gs, cmap, hmtx, upem = f.getGlyphSet(), f.getBestCmap(), f["hmtx"], f["head"].unitsPerEm
     text, x, d = "phone-harness", 0.0, []
     names = [cmap[ord(ch)] for ch in text]
@@ -102,7 +123,13 @@ def svg(ink):
 </g>
 </svg>
 '''
-OUT.mkdir(parents=True, exist_ok=True)
-(OUT / "logo-animated.svg").write_text(svg("#20231e"))
-(OUT / "logo-animated-dark.svg").write_text(svg("#ecede6"))
-for p in sorted(OUT.glob("logo-animated*.svg")): print(p.name, p.stat().st_size, "bytes")
+def main():
+    OUT.mkdir(parents=True, exist_ok=True)
+    (OUT / "logo-animated.svg").write_text(svg("#20231e"))
+    (OUT / "logo-animated-dark.svg").write_text(svg("#ecede6"))
+    for p in sorted(OUT.glob("logo-animated*.svg")):
+        print(p.name, p.stat().st_size, "bytes")
+
+
+if __name__ == "__main__":
+    main()
